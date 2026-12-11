@@ -11,7 +11,7 @@ import { runSetup } from "../scripts/setup.js";
 // Handle CLI flags before starting the stdio MCP server or binding the WebSocket port.
 const args = process.argv.slice(2);
 if (args.includes("--setup")) {
-  runSetup();
+  await runSetup(args);
   process.exit(0);
 }
 if (args.includes("--install-extension")) {
@@ -22,10 +22,12 @@ if (args.includes("--help") || args.includes("-h")) {
   console.log(
     "spotify-spicetify-mcp\n\n" +
       "Usage:\n" +
-      "  spotify-spicetify-mcp                     Start the local MCP server (stdio)\n" +
-      "  spotify-spicetify-mcp --setup             Install Spicetify extension & auto-configure AI clients\n" +
-      "  spotify-spicetify-mcp --install-extension Install only mcp-bridge.js into Spicetify and apply\n" +
-      "  spotify-spicetify-mcp --help              Show this help message\n"
+      "  spotify-spicetify-mcp                              Start the local MCP server (stdio)\n" +
+      "  spotify-spicetify-mcp --setup                      Install extension & interactively pick AI client(s)\n" +
+      "  spotify-spicetify-mcp --setup --client=antigravity Install extension & configure specific client(s)\n" +
+      "  spotify-spicetify-mcp --setup --all                Install extension & configure all detected clients\n" +
+      "  spotify-spicetify-mcp --install-extension          Install only mcp-bridge.js into Spicetify and apply\n" +
+      "  spotify-spicetify-mcp --help                       Show this help message\n"
   );
   process.exit(0);
 }

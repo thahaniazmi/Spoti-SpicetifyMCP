@@ -26,7 +26,7 @@
 npx -y github:thahaniazmi/SpiceMCP --setup
 ```
 
-Installs `mcp-bridge.js` into Spicetify, runs `spicetify apply`, and auto-configures **Antigravity**, **Claude Desktop**, **Claude Code**, **Cursor**, **Gemini CLI**, and **Windsurf**. Refresh/restart your AI client with Spotify open.
+Installs `mcp-bridge.js` into Spicetify, runs `spicetify apply`, and lets you choose which AI client(s) to configure (**Antigravity**, **Claude Desktop**, **Claude Code**, **Cursor**, **Gemini CLI**, or **Windsurf**). Refresh/restart your AI client with Spotify open.
 
 <details>
 <summary>Manual setup / GitHub Release / From source</summary>
