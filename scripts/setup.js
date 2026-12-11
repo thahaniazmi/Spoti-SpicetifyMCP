@@ -14,27 +14,91 @@ const MCP_SERVER_ENTRY = {
   args: ["-y", "github:thahaniazmi/SpiceMCP"],
 };
 
+const VSCODE_SERVER_ENTRY = {
+  type: "stdio",
+  ...MCP_SERVER_ENTRY,
+};
+
 /**
- * Return candidate MCP config locations for popular AI clients.
+ * Return MCP config locations for all major AI clients across Windows, macOS, and Linux.
  */
 function getClientConfigs() {
   const home = os.homedir();
   const appData = process.env.APPDATA || path.join(home, "AppData", "Roaming");
-
-  const claudeConfig =
+  const configDir =
     process.platform === "win32"
-      ? path.join(appData, "Claude", "claude_desktop_config.json")
+      ? appData
       : process.platform === "darwin"
-        ? path.join(home, "Library", "Application Support", "Claude", "claude_desktop_config.json")
-        : path.join(home, ".config", "Claude", "claude_desktop_config.json");
+        ? path.join(home, "Library", "Application Support")
+        : process.env.XDG_CONFIG_HOME || path.join(home, ".config");
+
+  const vscodeUserDir = path.join(configDir, "Code", "User");
 
   return [
-    { id: "antigravity", name: "Antigravity", path: path.join(home, ".gemini", "antigravity", "mcp_config.json") },
-    { id: "claude", name: "Claude Desktop", path: claudeConfig },
-    { id: "claude-code", name: "Claude Code", path: path.join(home, ".claude.json"), requireFile: true },
-    { id: "cursor", name: "Cursor", path: path.join(home, ".cursor", "mcp.json") },
-    { id: "gemini", name: "Gemini CLI", path: path.join(home, ".gemini", "settings.json") },
-    { id: "windsurf", name: "Windsurf", path: path.join(home, ".codeium", "windsurf", "mcp_config.json") },
+    {
+      id: "antigravity",
+      name: "Antigravity",
+      path: path.join(home, ".gemini", "antigravity", "mcp_config.json"),
+      rootKey: "mcpServers",
+      entry: MCP_SERVER_ENTRY,
+    },
+    {
+      id: "claude",
+      name: "Claude Desktop",
+      path: path.join(configDir, "Claude", "claude_desktop_config.json"),
+      rootKey: "mcpServers",
+      entry: MCP_SERVER_ENTRY,
+    },
+    {
+      id: "claude-code",
+      name: "Claude Code",
+      path: path.join(home, ".claude.json"),
+      rootKey: "mcpServers",
+      entry: MCP_SERVER_ENTRY,
+      requireFile: true,
+    },
+    {
+      id: "cursor",
+      name: "Cursor",
+      path: path.join(home, ".cursor", "mcp.json"),
+      rootKey: "mcpServers",
+      entry: MCP_SERVER_ENTRY,
+    },
+    {
+      id: "gemini",
+      name: "Gemini CLI",
+      path: path.join(home, ".gemini", "settings.json"),
+      rootKey: "mcpServers",
+      entry: MCP_SERVER_ENTRY,
+    },
+    {
+      id: "windsurf",
+      name: "Windsurf",
+      path: path.join(home, ".codeium", "windsurf", "mcp_config.json"),
+      rootKey: "mcpServers",
+      entry: MCP_SERVER_ENTRY,
+    },
+    {
+      id: "vscode",
+      name: "VS Code",
+      path: path.join(vscodeUserDir, "mcp.json"),
+      rootKey: "servers",
+      entry: VSCODE_SERVER_ENTRY,
+    },
+    {
+      id: "cline",
+      name: "Cline (VS Code)",
+      path: path.join(vscodeUserDir, "globalStorage", "saoudrizwan.claude-dev", "settings", "cline_mcp_settings.json"),
+      rootKey: "mcpServers",
+      entry: MCP_SERVER_ENTRY,
+    },
+    {
+      id: "roo",
+      name: "Roo Code (VS Code)",
+      path: path.join(vscodeUserDir, "globalStorage", "rooveterinaryinc.roo-cline", "settings", "mcp_settings.json"),
+      rootKey: "mcpServers",
+      entry: MCP_SERVER_ENTRY,
+    },
   ];
 }
 
@@ -44,7 +108,7 @@ function isClientInstalled(client) {
 }
 
 /**
- * Safely merge `mcpServers.spotify` into a client config file.
+ * Safely merge `spotify` into a client's MCP config file.
  */
 function configureClient(client) {
   const dir = path.dirname(client.path);
@@ -71,11 +135,13 @@ function configureClient(client) {
     return { configured: false, reason: "unexpected-json-root" };
   }
 
-  data.mcpServers = {
-    ...(data.mcpServers && typeof data.mcpServers === "object" && !Array.isArray(data.mcpServers)
-      ? data.mcpServers
-      : {}),
-    spotify: MCP_SERVER_ENTRY,
+  const key = client.rootKey || "mcpServers";
+  const existing =
+    data[key] && typeof data[key] === "object" && !Array.isArray(data[key]) ? data[key] : {};
+
+  data[key] = {
+    ...existing,
+    spotify: client.entry || MCP_SERVER_ENTRY,
   };
 
   fs.writeFileSync(client.path, JSON.stringify(data, null, 2) + "\n", "utf8");
@@ -83,43 +149,49 @@ function configureClient(client) {
 }
 
 /**
- * Prompt the user to choose which AI client(s) to configure.
+ * Prompt the user to choose which AI client(s) to configure from all supported clients.
  */
-async function promptClientSelection(detectedClients) {
+async function promptClientSelection(allClients, detectedSet) {
   const rl = createInterface({ input: process.stdin, output: process.stdout });
   try {
-    console.log("Detected AI clients:");
-    detectedClients.forEach((client, index) => {
-      console.log(`  ${index + 1}) ${client.name} (${client.path})`);
+    console.log("Supported AI clients:");
+    allClients.forEach((client, index) => {
+      const badge = detectedSet.has(client.id) ? " [detected]" : "";
+      console.log(`  ${index + 1}) ${client.name}${badge}`);
     });
     console.log("  a) All detected clients");
     console.log("  0) Skip (configure manually later)\n");
 
+    const defaultIndex = allClients.findIndex((c) => detectedSet.has(c.id));
+    const defaultChoice = defaultIndex >= 0 ? String(defaultIndex + 1) : "1";
+
     const answer = (
-      await rl.question("Which client(s) would you like to configure? (e.g. 1, 1,2, a, or 0) [1]: ")
+      await rl.question(
+        `Which client(s) would you like to configure? (e.g. 1, 1,2, a, or 0) [${defaultChoice}]: `
+      )
     )
       .trim()
       .toLowerCase();
 
-    if (!answer) {
-      return [detectedClients[0]];
-    }
-    if (answer === "0" || answer === "n" || answer === "no" || answer === "skip") {
+    const effective = answer || defaultChoice;
+
+    if (effective === "0" || effective === "n" || effective === "no" || effective === "skip") {
       return [];
     }
-    if (answer === "a" || answer === "all") {
-      return detectedClients;
+    if (effective === "a" || effective === "all") {
+      const detected = allClients.filter((c) => detectedSet.has(c.id));
+      return detected.length > 0 ? detected : allClients;
     }
 
     const picked = [];
     const seen = new Set();
-    for (const token of answer.split(/[\s,]+/).filter(Boolean)) {
+    for (const token of effective.split(/[\s,]+/).filter(Boolean)) {
       const idx = Number(token) - 1;
-      if (Number.isInteger(idx) && idx >= 0 && idx < detectedClients.length && !seen.has(idx)) {
+      if (Number.isInteger(idx) && idx >= 0 && idx < allClients.length && !seen.has(idx)) {
         seen.add(idx);
-        picked.push(detectedClients[idx]);
+        picked.push(allClients[idx]);
       } else {
-        const byId = detectedClients.find(
+        const byId = allClients.find(
           (c) => c.id === token || c.name.toLowerCase() === token
         );
         if (byId && !picked.includes(byId)) {
@@ -144,21 +216,13 @@ export async function runSetup(cliArgs = []) {
   console.log("\n=== Step 2/2: Configure Your AI Client ===\n");
   const allClients = getClientConfigs();
   const detectedClients = allClients.filter(isClientInstalled);
-
-  if (detectedClients.length === 0) {
-    console.log(
-      "No supported AI client config folders were detected automatically.\n" +
-        "Add this snippet to your MCP client config manually:\n\n" +
-        JSON.stringify({ mcpServers: { spotify: MCP_SERVER_ENTRY } }, null, 2)
-    );
-    return;
-  }
+  const detectedSet = new Set(detectedClients.map((c) => c.id));
 
   let selectedClients = [];
   const clientFlag = cliArgs.find((a) => a.startsWith("--client="));
 
   if (cliArgs.includes("--all")) {
-    selectedClients = detectedClients;
+    selectedClients = detectedClients.length > 0 ? detectedClients : allClients;
   } else if (clientFlag) {
     const requested = clientFlag
       .slice("--client=".length)
@@ -175,9 +239,8 @@ export async function runSetup(cliArgs = []) {
       return;
     }
   } else if (process.stdin.isTTY) {
-    selectedClients = await promptClientSelection(detectedClients);
-  } else {
-    // Non-interactive fallback: configure only the first detected client to avoid port 8974 conflicts.
+    selectedClients = await promptClientSelection(allClients, detectedSet);
+  } else if (detectedClients.length > 0) {
     selectedClients = [detectedClients[0]];
   }
 
