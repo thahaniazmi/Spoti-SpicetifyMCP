@@ -26,7 +26,7 @@
 npx -y github:thahaniazmi/Spoti-SpicetifyMCP --setup
 ```
 
-Installs `mcp-bridge.js` into Spicetify, runs `spicetify apply`, and lets you choose which AI client(s) to configure (**Antigravity**, **Claude Desktop**, **Claude Code**, **Cursor**, **Gemini CLI**, **OpenCode**, **Windsurf**, **VS Code**, **Cline**, or **Roo Code**). Refresh/restart your AI client with Spotify open.
+Installs `mcp-bridge.js` into Spicetify, runs `spicetify apply`, and lets you choose which AI client(s) to configure (**Antigravity**, **Claude Desktop**, **Claude Code**, **Cursor**, **Gemini CLI**, **OpenCode**, **OpenAI Codex CLI**, **Zed**, **Windsurf**, **VS Code**, **Cline**, **Roo Code**, **LM Studio**, or **Goose**). Refresh/restart your AI client with Spotify open.
 
 <details>
 <summary>Manual setup / GitHub Release / From source</summary>
@@ -38,9 +38,13 @@ Installs `mcp-bridge.js` into Spicetify, runs `spicetify apply`, and lets you ch
 - **Cursor:** `~/.cursor/mcp.json`
 - **Gemini CLI:** `~/.gemini/settings.json`
 - **OpenCode:** `~/.config/opencode/opencode.json` *(uses `"mcp"` with `"type": "local"` and `"command": ["npx", "-y", "github:thahaniazmi/Spoti-SpicetifyMCP"]`)*
+- **OpenAI Codex CLI:** `~/.codex/config.toml` *(uses `[mcp_servers.spotify]`)*
+- **Zed:** `~/.config/zed/settings.json` / `%APPDATA%\Zed\settings.json` *(uses `"context_servers"`)*
 - **Windsurf:** `~/.codeium/windsurf/mcp_config.json`
 - **VS Code:** `%APPDATA%\Code\User\mcp.json` (Windows) or `~/Library/Application Support/Code/User/mcp.json` (macOS) *(uses `"servers"` instead of `"mcpServers"`)*
 - **Cline / Roo Code:** VS Code `globalStorage` MCP settings file
+- **LM Studio:** `~/.lmstudio/mcp.json`
+- **Goose:** `~/.config/goose/config.yaml` / `%APPDATA%\Block\goose\config\config.yaml`
 ```json
 {
   "mcpServers": {
@@ -88,7 +92,7 @@ AI Client ──(stdio / MCP)──▶ src/index.js ──(ws://127.0.0.1:8974)�
 ## Troubleshooting
 
 - **Not connected:** Keep Spotify Desktop open and re-run `npx -y github:thahaniazmi/Spoti-SpicetifyMCP --install-extension`.
-- **Port `8974` in use (`EADDRINUSE`):** Only one AI client can bind port `8974` at a time. Set `SPICETIFY_MCP_PORT` if you need a custom port.
+- **Multiple AI clients at once:** SpiceMCP automatically shares port `8974` via local relay, so you can run Antigravity, OpenCode, Cursor, and Claude simultaneously. Set `SPICETIFY_MCP_PORT` if you need a custom port.
 - **After a Spotify update:** Run `spicetify update && spicetify apply`.
 
 ## Credits & License

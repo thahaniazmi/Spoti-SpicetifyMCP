@@ -216,6 +216,7 @@
 
     ws.onopen = () => {
       console.log(`[MCP Bridge] Connected to local MCP server at ws://${HOST}:${PORT}`);
+      ws.send(JSON.stringify({ type: "spotify_hello", version: "1.0.0" }));
     };
 
     ws.onmessage = async (event) => {

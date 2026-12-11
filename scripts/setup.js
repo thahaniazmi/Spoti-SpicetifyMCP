@@ -9,9 +9,11 @@ import { installExtension } from "./install-extension.js";
 
 const __filename = fileURLToPath(import.meta.url);
 
+const REPO_SPEC = "github:thahaniazmi/Spoti-SpicetifyMCP";
+
 const MCP_SERVER_ENTRY = {
   command: "npx",
-  args: ["-y", "github:thahaniazmi/Spoti-SpicetifyMCP"],
+  args: ["-y", REPO_SPEC],
 };
 
 const VSCODE_SERVER_ENTRY = {
@@ -24,6 +26,20 @@ const OPENCODE_SERVER_ENTRY = {
   command: [MCP_SERVER_ENTRY.command, ...MCP_SERVER_ENTRY.args],
   enabled: true,
 };
+
+const ZED_SERVER_ENTRY = {
+  command: {
+    path: MCP_SERVER_ENTRY.command,
+    args: MCP_SERVER_ENTRY.args,
+  },
+};
+
+/**
+ * Strip // and /* * / comments from JSONC strings without touching strings containing URLs.
+ */
+function stripJsonComments(input) {
+  return input.replace(/\\"|"(?:\\"|[^"])*"|(\/\/.*|\/\*[\s\S]*?\*\/)/g, (m, g) => (g ? "" : m));
+}
 
 /**
  * Return MCP config locations for all major AI clients across Windows, macOS, and Linux.
@@ -38,12 +54,22 @@ function getClientConfigs() {
         ? path.join(home, "Library", "Application Support")
         : process.env.XDG_CONFIG_HOME || path.join(home, ".config");
 
+  const xdgConfig = process.env.XDG_CONFIG_HOME || path.join(home, ".config");
   const vscodeUserDir = path.join(configDir, "Code", "User");
+  const zedConfigPath =
+    process.platform === "win32"
+      ? path.join(appData, "Zed", "settings.json")
+      : path.join(xdgConfig, "zed", "settings.json");
+  const gooseConfigPath =
+    process.platform === "win32"
+      ? path.join(appData, "Block", "goose", "config", "config.yaml")
+      : path.join(xdgConfig, "goose", "config.yaml");
 
   return [
     {
       id: "antigravity",
       name: "Antigravity",
+      format: "json",
       path: path.join(home, ".gemini", "antigravity", "mcp_config.json"),
       rootKey: "mcpServers",
       entry: MCP_SERVER_ENTRY,
@@ -51,6 +77,7 @@ function getClientConfigs() {
     {
       id: "claude",
       name: "Claude Desktop",
+      format: "json",
       path: path.join(configDir, "Claude", "claude_desktop_config.json"),
       rootKey: "mcpServers",
       entry: MCP_SERVER_ENTRY,
@@ -58,6 +85,7 @@ function getClientConfigs() {
     {
       id: "claude-code",
       name: "Claude Code",
+      format: "json",
       path: path.join(home, ".claude.json"),
       rootKey: "mcpServers",
       entry: MCP_SERVER_ENTRY,
@@ -66,6 +94,7 @@ function getClientConfigs() {
     {
       id: "cursor",
       name: "Cursor",
+      format: "json",
       path: path.join(home, ".cursor", "mcp.json"),
       rootKey: "mcpServers",
       entry: MCP_SERVER_ENTRY,
@@ -73,6 +102,7 @@ function getClientConfigs() {
     {
       id: "gemini",
       name: "Gemini CLI",
+      format: "json",
       path: path.join(home, ".gemini", "settings.json"),
       rootKey: "mcpServers",
       entry: MCP_SERVER_ENTRY,
@@ -80,13 +110,31 @@ function getClientConfigs() {
     {
       id: "opencode",
       name: "OpenCode",
-      path: path.join(home, ".config", "opencode", "opencode.json"),
+      format: "json",
+      allowComments: true,
+      path: path.join(xdgConfig, "opencode", "opencode.json"),
       rootKey: "mcp",
       entry: OPENCODE_SERVER_ENTRY,
     },
     {
+      id: "codex",
+      name: "OpenAI Codex CLI",
+      format: "toml-codex",
+      path: path.join(home, ".codex", "config.toml"),
+    },
+    {
+      id: "zed",
+      name: "Zed",
+      format: "json",
+      allowComments: true,
+      path: zedConfigPath,
+      rootKey: "context_servers",
+      entry: ZED_SERVER_ENTRY,
+    },
+    {
       id: "windsurf",
       name: "Windsurf",
+      format: "json",
       path: path.join(home, ".codeium", "windsurf", "mcp_config.json"),
       rootKey: "mcpServers",
       entry: MCP_SERVER_ENTRY,
@@ -94,6 +142,7 @@ function getClientConfigs() {
     {
       id: "vscode",
       name: "VS Code",
+      format: "json",
       path: path.join(vscodeUserDir, "mcp.json"),
       rootKey: "servers",
       entry: VSCODE_SERVER_ENTRY,
@@ -101,6 +150,7 @@ function getClientConfigs() {
     {
       id: "cline",
       name: "Cline (VS Code)",
+      format: "json",
       path: path.join(vscodeUserDir, "globalStorage", "saoudrizwan.claude-dev", "settings", "cline_mcp_settings.json"),
       rootKey: "mcpServers",
       entry: MCP_SERVER_ENTRY,
@@ -108,9 +158,24 @@ function getClientConfigs() {
     {
       id: "roo",
       name: "Roo Code (VS Code)",
+      format: "json",
       path: path.join(vscodeUserDir, "globalStorage", "rooveterinaryinc.roo-cline", "settings", "mcp_settings.json"),
       rootKey: "mcpServers",
       entry: MCP_SERVER_ENTRY,
+    },
+    {
+      id: "lmstudio",
+      name: "LM Studio",
+      format: "json",
+      path: path.join(home, ".lmstudio", "mcp.json"),
+      rootKey: "mcpServers",
+      entry: MCP_SERVER_ENTRY,
+    },
+    {
+      id: "goose",
+      name: "Goose",
+      format: "yaml-goose",
+      path: gooseConfigPath,
     },
   ];
 }
@@ -120,26 +185,16 @@ function isClientInstalled(client) {
   return fs.existsSync(dir) && (!client.requireFile || fs.existsSync(client.path));
 }
 
-/**
- * Safely merge `spotify` into a client's MCP config file.
- */
-function configureClient(client) {
-  const dir = path.dirname(client.path);
-  if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true });
-  }
-
+function configureJsonClient(client) {
   let data = {};
   if (fs.existsSync(client.path)) {
     const raw = fs.readFileSync(client.path, "utf8").trim();
     if (raw) {
       try {
-        data = JSON.parse(raw);
+        const cleaned = client.allowComments ? stripJsonComments(raw) : raw;
+        data = JSON.parse(cleaned);
       } catch (err) {
-        return {
-          configured: false,
-          reason: `invalid-json (${err.message})`,
-        };
+        return { configured: false, reason: `invalid-json (${err.message})` };
       }
     }
   }
@@ -159,6 +214,65 @@ function configureClient(client) {
 
   fs.writeFileSync(client.path, JSON.stringify(data, null, 2) + "\n", "utf8");
   return { configured: true, path: client.path };
+}
+
+function configureCodexToml(client) {
+  const block = `[mcp_servers.spotify]\ncommand = "npx"\nargs = ["-y", "${REPO_SPEC}"]\n`;
+  let content = fs.existsSync(client.path) ? fs.readFileSync(client.path, "utf8") : "";
+
+  const sectionRe = /^\[mcp_servers\.spotify\]\r?\n[\s\S]*?(?=^\[|\Z)/m;
+  if (sectionRe.test(content)) {
+    content = content.replace(sectionRe, block);
+  } else {
+    content = content.trimEnd() ? `${content.trimEnd()}\n\n${block}` : block;
+  }
+
+  fs.writeFileSync(client.path, content, "utf8");
+  return { configured: true, path: client.path };
+}
+
+function configureGooseYaml(client) {
+  const spotifyBlock =
+    `  spotify:\n` +
+    `    name: "Spotify (SpiceMCP)"\n` +
+    `    type: "stdio"\n` +
+    `    enabled: true\n` +
+    `    cmd: "npx"\n` +
+    `    args:\n` +
+    `      - "-y"\n` +
+    `      - "${REPO_SPEC}"\n`;
+
+  let content = fs.existsSync(client.path) ? fs.readFileSync(client.path, "utf8") : "";
+
+  if (/^extensions:\s*$/m.test(content)) {
+    const existingSpotifyRe = /^  spotify:\r?\n(?:    .*\r?\n)*/m;
+    if (existingSpotifyRe.test(content)) {
+      content = content.replace(existingSpotifyRe, spotifyBlock);
+    } else {
+      content = content.replace(/^extensions:\s*\r?\n/m, `extensions:\n${spotifyBlock}`);
+    }
+  } else {
+    content = content.trimEnd()
+      ? `${content.trimEnd()}\n\nextensions:\n${spotifyBlock}`
+      : `extensions:\n${spotifyBlock}`;
+  }
+
+  fs.writeFileSync(client.path, content, "utf8");
+  return { configured: true, path: client.path };
+}
+
+/**
+ * Safely merge `spotify` into a client's MCP config file.
+ */
+function configureClient(client) {
+  const dir = path.dirname(client.path);
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true });
+  }
+
+  if (client.format === "toml-codex") return configureCodexToml(client);
+  if (client.format === "yaml-goose") return configureGooseYaml(client);
+  return configureJsonClient(client);
 }
 
 /**

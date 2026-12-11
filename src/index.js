@@ -44,7 +44,9 @@ const SPOTIFY_FOLDER_URI_RE = /^spotify:(?:user:[^:]+:)?folder:[a-zA-Z0-9]+$/;
 const SPOTIFY_PLAYABLE_URI_RE =
   /^spotify:(track|album|playlist|artist|episode|show):[a-zA-Z0-9]+$/;
 
+let wss = null;
 let spotifySocket = null;
+let relayClient = null;
 let bridgeError = null;
 const pendingRequests = new Map();
 
@@ -59,44 +61,156 @@ function rejectAllPending(reason) {
 }
 
 // ---------------------------------------------------------------------------
-// 1. Local WebSocket Bridge (listens for Spicetify's mcp-bridge.js extension)
+// 1. Local WebSocket Bridge + Multi-Client Auto-Relay on 127.0.0.1:8974
 // ---------------------------------------------------------------------------
-const wss = new WebSocketServer({ host: HOST, port: PORT });
+function startPrimaryBridge() {
+  const serverSocket = new WebSocketServer({ host: HOST, port: PORT });
 
-wss.on("listening", () => {
-  console.error(`[spicetify-mcp] WebSocket bridge listening on ws://${HOST}:${PORT}`);
-});
+  serverSocket.on("listening", () => {
+    wss = serverSocket;
+    bridgeError = null;
+    console.error(`[spicetify-mcp] WebSocket bridge listening on ws://${HOST}:${PORT}`);
+  });
 
-wss.on("error", (err) => {
-  if (err.code === "EADDRINUSE") {
-    bridgeError = `Port ${PORT} is already in use by another MCP client. Close any other AI client using SpiceMCP or set SPICETIFY_MCP_PORT.`;
-    console.error(`[spicetify-mcp] ${bridgeError}`);
-  } else {
-    bridgeError = `WebSocket bridge failed to start: ${err.message}`;
-    console.error(`[spicetify-mcp] ${bridgeError}`);
-  }
-});
-
-wss.on("connection", (ws) => {
-  if (spotifySocket && spotifySocket !== ws) {
-    try {
-      spotifySocket.terminate();
-    } catch {
-      // Ignore termination errors on stale sockets.
+  serverSocket.on("error", (err) => {
+    if (err.code === "EADDRINUSE") {
+      // Another SpiceMCP instance already holds the port — connect to it as a relay client
+      // so multiple AI clients (Antigravity, OpenCode, Cursor, Claude, etc.) work simultaneously.
+      console.error(`[spicetify-mcp] Port ${PORT} is held by another SpiceMCP instance; connecting as relay client.`);
+      try {
+        serverSocket.close();
+      } catch {
+        // Ignore close errors.
+      }
+      connectAsRelay();
+    } else {
+      bridgeError = `WebSocket bridge failed to start: ${err.message}`;
+      console.error(`[spicetify-mcp] ${bridgeError}`);
     }
+  });
+
+  serverSocket.on("connection", (ws) => {
+    let role = "unknown";
+
+    // Backwards-compatible fallback for older mcp-bridge.js that doesn't send spotify_hello.
+    const spotifyFallbackTimer = setTimeout(() => {
+      if (role === "unknown") {
+        promoteToSpotifySocket(ws);
+      }
+    }, 150);
+
+    function promoteToSpotifySocket(sock) {
+      role = "spotify";
+      if (spotifySocket && spotifySocket !== sock) {
+        try {
+          spotifySocket.terminate();
+        } catch {
+          // Ignore termination errors on stale sockets.
+        }
+      }
+      spotifySocket = sock;
+      console.error("[spicetify-mcp] Spotify desktop client connected.");
+    }
+
+    ws.on("message", async (raw) => {
+      let msg;
+      try {
+        msg = JSON.parse(raw.toString());
+      } catch {
+        console.error("[spicetify-mcp] Ignored malformed message on WebSocket bridge.");
+        return;
+      }
+
+      if (msg.type === "relay_hello") {
+        clearTimeout(spotifyFallbackTimer);
+        role = "relay";
+        if (spotifySocket === ws) spotifySocket = null;
+        return;
+      }
+
+      if (msg.type === "spotify_hello") {
+        clearTimeout(spotifyFallbackTimer);
+        promoteToSpotifySocket(ws);
+        return;
+      }
+
+      if (msg.type === "relay_request" && role === "relay") {
+        try {
+          const result = await callSpotify(msg.action, msg.payload || {});
+          if (ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: "relay_response", id: msg.id, ok: true, result }));
+          }
+        } catch (err) {
+          if (ws.readyState === WebSocket.OPEN) {
+            ws.send(
+              JSON.stringify({
+                type: "relay_response",
+                id: msg.id,
+                ok: false,
+                error: err?.message || String(err),
+              })
+            );
+          }
+        }
+        return;
+      }
+
+      // Otherwise treat as response from Spotify Desktop extension.
+      if (role === "unknown") {
+        clearTimeout(spotifyFallbackTimer);
+        promoteToSpotifySocket(ws);
+      }
+
+      const handler = pendingRequests.get(msg.id);
+      if (!handler) return;
+      pendingRequests.delete(msg.id);
+
+      if (msg.ok) {
+        handler.resolve(msg.result);
+      } else {
+        handler.reject(new Error(msg.error || "Unknown error returned by Spotify client."));
+      }
+    });
+
+    ws.on("close", () => {
+      clearTimeout(spotifyFallbackTimer);
+      if (spotifySocket === ws) {
+        spotifySocket = null;
+        console.error("[spicetify-mcp] Spotify desktop client disconnected.");
+        rejectAllPending(
+          "Spotify desktop client disconnected before completing the request. Please ensure Spotify is still open."
+        );
+      }
+    });
+
+    ws.on("error", (err) => {
+      console.error("[spicetify-mcp] WebSocket client error:", err.message);
+    });
+  });
+}
+
+function connectAsRelay() {
+  if (relayClient && (relayClient.readyState === WebSocket.OPEN || relayClient.readyState === WebSocket.CONNECTING)) {
+    return;
   }
 
-  spotifySocket = ws;
-  console.error("[spicetify-mcp] Spotify desktop client connected.");
+  const ws = new WebSocket(`ws://${HOST}:${PORT}`);
+  relayClient = ws;
+
+  ws.on("open", () => {
+    bridgeError = null;
+    ws.send(JSON.stringify({ type: "relay_hello" }));
+    console.error(`[spicetify-mcp] Connected to active SpiceMCP bridge on ws://${HOST}:${PORT}`);
+  });
 
   ws.on("message", (raw) => {
     let msg;
     try {
       msg = JSON.parse(raw.toString());
     } catch {
-      console.error("[spicetify-mcp] Ignored malformed message from Spotify bridge.");
       return;
     }
+    if (msg.type !== "relay_response") return;
 
     const handler = pendingRequests.get(msg.id);
     if (!handler) return;
@@ -105,43 +219,53 @@ wss.on("connection", (ws) => {
     if (msg.ok) {
       handler.resolve(msg.result);
     } else {
-      handler.reject(new Error(msg.error || "Unknown error returned by Spotify client."));
+      handler.reject(new Error(msg.error || "Unknown error returned by SpiceMCP relay."));
     }
   });
 
   ws.on("close", () => {
-    if (spotifySocket === ws) {
-      spotifySocket = null;
-      console.error("[spicetify-mcp] Spotify desktop client disconnected.");
-      rejectAllPending(
-        "Spotify desktop client disconnected before completing the request. Please ensure Spotify is still open."
-      );
+    if (relayClient === ws) {
+      relayClient = null;
+      rejectAllPending("Primary SpiceMCP bridge closed. Reconnecting...");
+      // Attempt to take over primary port or reconnect as relay if another instance won.
+      setTimeout(() => {
+        if (!wss) startPrimaryBridge();
+      }, 300);
     }
   });
 
   ws.on("error", (err) => {
-    console.error("[spicetify-mcp] WebSocket client error:", err.message);
+    console.error("[spicetify-mcp] Relay connection error:", err.message);
   });
-});
+}
+
+startPrimaryBridge();
 
 /**
- * Send a command to the connected Spicetify extension and await its response.
+ * Send a command to Spotify Desktop (directly or via the active SpiceMCP relay) and await its response.
  */
 function callSpotify(action, payload = {}) {
   if (bridgeError) {
     return Promise.reject(new Error(bridgeError));
   }
-  if (!spotifySocket || spotifySocket.readyState !== WebSocket.OPEN) {
+
+  const isRelay = relayClient && relayClient.readyState === WebSocket.OPEN;
+  const targetSocket = isRelay ? relayClient : spotifySocket;
+
+  if (!targetSocket || targetSocket.readyState !== WebSocket.OPEN) {
     return Promise.reject(
       new Error(
         `Spotify desktop client is not connected to ws://${HOST}:${PORT}. ` +
-          "Make sure: (1) Spotify Desktop is open, (2) the Spicetify extension is installed (run `npx -y github:thahaniazmi/Spoti-SpicetifyMCP --setup`), " +
-          `and (3) no other MCP client is already using port ${PORT}.`
+          "Make sure: (1) Spotify Desktop is open, and (2) the Spicetify extension is installed (run `npx -y github:thahaniazmi/Spoti-SpicetifyMCP --setup`)."
       )
     );
   }
 
   const id = crypto.randomUUID();
+  const outbound = isRelay
+    ? { type: "relay_request", id, action, payload }
+    : { id, action, payload };
+
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       pendingRequests.delete(id);
@@ -164,7 +288,7 @@ function callSpotify(action, payload = {}) {
       },
     });
 
-    spotifySocket.send(JSON.stringify({ id, action, payload }), (err) => {
+    targetSocket.send(JSON.stringify(outbound), (err) => {
       if (err) {
         clearTimeout(timer);
         pendingRequests.delete(id);
@@ -536,7 +660,8 @@ server.tool(
 function shutdown() {
   rejectAllPending("MCP server is shutting down.");
   try {
-    wss.close();
+    wss?.close();
+    relayClient?.close();
   } catch {
     // Ignore close errors during shutdown.
   }
