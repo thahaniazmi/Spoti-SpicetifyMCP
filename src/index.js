@@ -135,7 +135,7 @@ function callSpotify(action, payload = {}) {
     return Promise.reject(
       new Error(
         `Spotify desktop client is not connected to ws://${HOST}:${PORT}. ` +
-          "Make sure: (1) Spotify Desktop is open, (2) the Spicetify extension is installed (run `npx -y github:thahaniazmi/SpiceMCP --setup`), " +
+          "Make sure: (1) Spotify Desktop is open, (2) the Spicetify extension is installed (run `npx -y github:thahaniazmi/Spoti-SpicetifyMCP --setup`), " +
           `and (3) no other MCP client is already using port ${PORT}.`
       )
     );

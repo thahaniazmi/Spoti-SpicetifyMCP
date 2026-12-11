@@ -23,7 +23,7 @@
 **Prerequisites:** Node.js 18+, Spotify Desktop, and [Spicetify](https://spicetify.app/docs/getting-started).
 
 ```bash
-npx -y github:thahaniazmi/SpiceMCP --setup
+npx -y github:thahaniazmi/Spoti-SpicetifyMCP --setup
 ```
 
 Installs `mcp-bridge.js` into Spicetify, runs `spicetify apply`, and lets you choose which AI client(s) to configure (**Antigravity**, **Claude Desktop**, **Claude Code**, **Cursor**, **Gemini CLI**, **Windsurf**, **VS Code**, **Cline**, or **Roo Code**). Refresh/restart your AI client with Spotify open.
@@ -45,20 +45,20 @@ Installs `mcp-bridge.js` into Spicetify, runs `spicetify apply`, and lets you ch
   "mcpServers": {
     "spotify": {
       "command": "npx",
-      "args": ["-y", "github:thahaniazmi/SpiceMCP"]
+      "args": ["-y", "github:thahaniazmi/Spoti-SpicetifyMCP"]
     }
   }
 }
 ```
 
-**Manual extension install:** Download `mcp-bridge.js` from the [Latest Release](https://github.com/thahaniazmi/SpiceMCP/releases/latest), place it in `%APPDATA%\spicetify\Extensions\` (Windows) or `~/.config/spicetify/Extensions/` (macOS/Linux), and run:
+**Manual extension install:** Download `mcp-bridge.js` from the [Latest Release](https://github.com/thahaniazmi/Spoti-SpicetifyMCP/releases/latest), place it in `%APPDATA%\spicetify\Extensions\` (Windows) or `~/.config/spicetify/Extensions/` (macOS/Linux), and run:
 ```bash
 spicetify config extensions mcp-bridge.js && spicetify apply
 ```
 
 **From source:**
 ```bash
-git clone https://github.com/thahaniazmi/SpiceMCP.git
+git clone https://github.com/thahaniazmi/Spoti-SpicetifyMCP.git
 cd SpiceMCP && npm install && npm run install-extension
 ```
 </details>
@@ -86,7 +86,7 @@ AI Client ──(stdio / MCP)──▶ src/index.js ──(ws://127.0.0.1:8974)�
 
 ## Troubleshooting
 
-- **Not connected:** Keep Spotify Desktop open and re-run `npx -y github:thahaniazmi/SpiceMCP --install-extension`.
+- **Not connected:** Keep Spotify Desktop open and re-run `npx -y github:thahaniazmi/Spoti-SpicetifyMCP --install-extension`.
 - **Port `8974` in use (`EADDRINUSE`):** Only one AI client can bind port `8974` at a time. Set `SPICETIFY_MCP_PORT` if you need a custom port.
 - **After a Spotify update:** Run `spicetify update && spicetify apply`.
 

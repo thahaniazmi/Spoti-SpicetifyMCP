@@ -11,7 +11,7 @@ const __filename = fileURLToPath(import.meta.url);
 
 const MCP_SERVER_ENTRY = {
   command: "npx",
-  args: ["-y", "github:thahaniazmi/SpiceMCP"],
+  args: ["-y", "github:thahaniazmi/Spoti-SpicetifyMCP"],
 };
 
 const VSCODE_SERVER_ENTRY = {
