@@ -1,0 +1,60 @@
+{
+  "name": "spotify-spicetify-mcp",
+  "version": "1.0.0",
+  "description": "Free local Spotify MCP (Model Context Protocol) server powered by Spicetify. Control Spotify Desktop playback, playlists, queue, and liked songs from Claude Desktop, Cursor, and Gemini CLI — no Spotify Developer account, OAuth, or API keys required.",
+  "type": "module",
+  "main": "src/index.js",
+  "bin": {
+    "spotify-spicetify-mcp": "./src/index.js"
+  },
+  "files": [
+    "assets/",
+    "src/",
+    "extension/",
+    "scripts/",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "setup": "node scripts/setup.js",
+    "install-extension": "node scripts/install-extension.js",
+    "check": "node --check src/index.js && node --check extension/mcp-bridge.js && node --check scripts/install-extension.js && node --check scripts/setup.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/thahaniazmi/SpiceMCP.git"
+  },
+  "keywords": [
+    "spotify",
+    "spotify-mcp",
+    "spicetify",
+    "spicetify-extension",
+    "mcp",
+    "mcp-server",
+    "model-context-protocol",
+    "claude-desktop",
+    "cursor-mcp",
+    "gemini-cli",
+    "ai-assistant",
+    "spotify-playlist-generator",
+    "spotify-playback-control",
+    "no-api-key",
+    "no-oauth",
+    "gemini"
+  ],
+  "author": "thahaniazmi",
+  "license": "MIT",
+  "bugs": {
+    "url": "https://github.com/thahaniazmi/SpiceMCP/issues"
+  },
+  "homepage": "https://github.com/thahaniazmi/SpiceMCP#readme",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "ws": "^8.23.2",
+    "zod": "^4.6.7"
+  }
+}
