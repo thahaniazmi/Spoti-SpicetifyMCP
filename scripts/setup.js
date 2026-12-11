@@ -19,6 +19,12 @@ const VSCODE_SERVER_ENTRY = {
   ...MCP_SERVER_ENTRY,
 };
 
+const OPENCODE_SERVER_ENTRY = {
+  type: "local",
+  command: [MCP_SERVER_ENTRY.command, ...MCP_SERVER_ENTRY.args],
+  enabled: true,
+};
+
 /**
  * Return MCP config locations for all major AI clients across Windows, macOS, and Linux.
  */
@@ -70,6 +76,13 @@ function getClientConfigs() {
       path: path.join(home, ".gemini", "settings.json"),
       rootKey: "mcpServers",
       entry: MCP_SERVER_ENTRY,
+    },
+    {
+      id: "opencode",
+      name: "OpenCode",
+      path: path.join(home, ".config", "opencode", "opencode.json"),
+      rootKey: "mcp",
+      entry: OPENCODE_SERVER_ENTRY,
     },
     {
       id: "windsurf",

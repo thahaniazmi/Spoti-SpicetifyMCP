@@ -26,7 +26,7 @@
 npx -y github:thahaniazmi/Spoti-SpicetifyMCP --setup
 ```
 
-Installs `mcp-bridge.js` into Spicetify, runs `spicetify apply`, and lets you choose which AI client(s) to configure (**Antigravity**, **Claude Desktop**, **Claude Code**, **Cursor**, **Gemini CLI**, **Windsurf**, **VS Code**, **Cline**, or **Roo Code**). Refresh/restart your AI client with Spotify open.
+Installs `mcp-bridge.js` into Spicetify, runs `spicetify apply`, and lets you choose which AI client(s) to configure (**Antigravity**, **Claude Desktop**, **Claude Code**, **Cursor**, **Gemini CLI**, **OpenCode**, **Windsurf**, **VS Code**, **Cline**, or **Roo Code**). Refresh/restart your AI client with Spotify open.
 
 <details>
 <summary>Manual setup / GitHub Release / From source</summary>
@@ -37,6 +37,7 @@ Installs `mcp-bridge.js` into Spicetify, runs `spicetify apply`, and lets you ch
 - **Claude Code:** `~/.claude.json`
 - **Cursor:** `~/.cursor/mcp.json`
 - **Gemini CLI:** `~/.gemini/settings.json`
+- **OpenCode:** `~/.config/opencode/opencode.json` *(uses `"mcp"` with `"type": "local"` and `"command": ["npx", "-y", "github:thahaniazmi/Spoti-SpicetifyMCP"]`)*
 - **Windsurf:** `~/.codeium/windsurf/mcp_config.json`
 - **VS Code:** `%APPDATA%\Code\User\mcp.json` (Windows) or `~/Library/Application Support/Code/User/mcp.json` (macOS) *(uses `"servers"` instead of `"mcpServers"`)*
 - **Cline / Roo Code:** VS Code `globalStorage` MCP settings file
